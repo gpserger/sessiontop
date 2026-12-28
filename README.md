@@ -1,0 +1,58 @@
+# sessiontop
+
+htop for coding-agent sessions: CPU, memory and running commands, grouped by
+[Claude Code](https://claude.com/claude-code) session instead of by process.
+
+![sessiontop showing several Claude Code sessions](docs/screenshot.png)
+
+- Short command summaries instead of long paths
+- Sub-agents that run in their own worktree are labelled with their task
+- CPU and memory gauges, running time, arrow-key scrolling
+- Optional: one row per session in KDE System Monitor
+
+Not affiliated with Anthropic.
+
+## Requirements
+
+Linux and Python 3.11+, no packages. The System Monitor rows also need a
+systemd user session, cgroup v2 and KDE Plasma, with Claude Code running in a
+supported terminal.
+
+Tested on Fedora 44, Plasma 6.7, Ghostty. The other terminals the service
+looks for (Konsole, Yakuake, kitty, Alacritty, WezTerm, foot, and the VTE,
+Ptyxis and tmux scopes) are untested. VS Code terminals and SSH logins are not
+grouped.
+
+## Install
+
+    ./install.sh             # the command, in ~/.local/bin
+    ./install.sh --service   # plus the System Monitor rows
+    ./uninstall.sh
+
+## Use
+
+    sessiontop           live view (arrows scroll, f full commands, q quit)
+    sessiontop --once    one snapshot
+    sessiontop ungroup   reverse the grouping (stop the service first)
+
+If you set `CLAUDE_CONFIG_DIR`, the service does not see your shell's exports.
+Add it with `systemctl --user edit sessiontop`:
+
+    [Service]
+    Environment=CLAUDE_CONFIG_DIR=/path/to/dir
+
+## What the service does
+
+Every 5 seconds it moves each session's live processes out of the terminal's
+cgroup into a scope under `app-claude.slice`. Those processes no longer have
+whatever limits or settings the terminal's scope had. `ungroup` moves them back
+to the scope they came from, or to another terminal's scope if that one is
+gone. Processes that started inside a group after it was made follow their
+parent.
+
+## Limits
+
+- Sessions are read from `~/.claude/sessions/`, which is internal to Claude
+  Code and can change between versions.
+- Codex shows as a single row in the terminal view and is not grouped.
+- Commands that start and finish between two samples are not counted.
