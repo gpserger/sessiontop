@@ -34,7 +34,8 @@ TERMINALS = ("app-ghostty-", "app-com.mitchellh.ghostty", "app-org.kde.konsole",
              "app-org.kde.yakuake", "app-kitty", "app-Alacritty", "app-org.wezfurlong",
              "app-foot", "vte-spawn-", "ptyxis-spawn-", "tmux-spawn-")
 # Where each moved process came from, so that ungroup can put it back.
-ORIGINS = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "sessiontop-origins.json")
+ORIGINS = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}",
+                       "sessiontop-origins.json")
 
 
 def read(path):
@@ -70,8 +71,8 @@ def sessions(procs):
     for path in glob.glob(os.path.join(CONFIG, "sessions", "*.json")):
         try:
             s = json.loads(read(path))
-            pid = s["pid"]
-        except (ValueError, KeyError):
+            pid = int(s["pid"])
+        except (ValueError, KeyError, TypeError):
             continue
         p = procs.get(pid)
         # A reused PID must not be mistaken for the session.
@@ -79,7 +80,7 @@ def sessions(procs):
             continue
         found[pid] = {"id": s.get("jobId") or str(s.get("sessionId", pid))[:8],
                       "sid": s.get("sessionId"),
-                      "name": s.get("name") or str(s.get("sessionId", pid))[:8]}
+                      "name": str(s.get("name") or str(s.get("sessionId", pid))[:8])}
     return found
 
 
@@ -277,8 +278,12 @@ def summary(argv):
     if "eval '" in " ".join(words):
         return "shell", full(argv)[len("shell: "):]
     prog, rest = os.path.basename(words[0]), words[1:]
-    if prog == "timeout" and len(rest) > 1:
-        return summary(rest[1:])
+    if prog == "timeout":
+        args = rest
+        while args and args[0].startswith("-"):
+            args = args[2 if args[0] in ("-k", "-s", "--kill-after", "--signal") else 1:]
+        if len(args) > 1:
+            return summary(args[1:])
     if re.fullmatch(r"python[\d.]*", prog):
         while rest and re.fullmatch(r"-[IuBOsSE]+", rest[0]):
             rest = rest[1:]
@@ -516,7 +521,7 @@ def service(action):
         ungroup()
         return
     path = os.path.abspath(shutil.which(sys.argv[0]) or sys.argv[0])
-    if "/.cache/" in path or "/uv/archive" in path:
+    if any(x in os.path.realpath(path) for x in ("/.cache/", "/archive-v0/")):
         sys.exit("this is a temporary copy (uvx or pipx run); install it first")
     if not os.access(path, os.X_OK):
         sys.exit(f"{path} is not executable; install it first")
@@ -525,6 +530,8 @@ def service(action):
     with open(UNIT, "w") as f:
         f.write(f"""[Unit]
 Description=sessiontop: a System Monitor row for each Claude Code session
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 ExecStart="{command}" watch
@@ -542,21 +549,32 @@ WantedBy=default.target
 
 def main():
     args = sys.argv[1:]
-    mode = args[0] if args and not args[0].startswith("-") else "top"
-    if mode == "top":
-        top("--once" in args)
-    elif mode == "group":
-        group(args[args.index("--only") + 1] if "--only" in args else None)
-    elif mode == "watch":
-        while True:
-            group()
-            time.sleep(5)
-    elif mode == "service":
-        service(args[1] if len(args) > 1 else "")
-    elif mode == "ungroup":
-        ungroup()
-    else:
+    if "-h" in args or "--help" in args:
+        print(__doc__)
+        return
+    mode = args.pop(0) if args and not args[0].startswith("-") else "top"
+    once = mode == "top" and args == ["--once"]
+    only = args[1] if mode == "group" and len(args) == 2 and args[0] == "--only" else None
+    action = args[0] if mode == "service" and len(args) == 1 else None
+    if args and not (once or only or action):
         sys.exit(__doc__)
+    try:
+        if mode == "top":
+            top(once)
+        elif mode == "group":
+            group(only)
+        elif mode == "watch":
+            while True:
+                group()
+                time.sleep(5)
+        elif mode == "service":
+            service(action)
+        elif mode == "ungroup":
+            ungroup()
+        else:
+            sys.exit(__doc__)
+    except KeyboardInterrupt:
+        sys.exit(130)
 
 
 if __name__ == "__main__":

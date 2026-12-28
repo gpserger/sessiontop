@@ -34,10 +34,21 @@ Then, for the System Monitor rows (optional):
 
     sessiontop service install
 
+To upgrade, then restart the service so it runs the new code:
+
+    uv tool upgrade sessiontop       # or: pipx upgrade sessiontop
+    sessiontop service install
+
 To uninstall, remove the service first, then the tool:
 
     sessiontop service remove
     uv tool uninstall sessiontop     # or: pipx uninstall sessiontop
+
+If you uninstalled the tool first, remove the service by hand:
+
+    systemctl --user disable --now sessiontop
+    rm ~/.config/systemd/user/sessiontop.service
+    systemctl --user daemon-reload
 
 ## Use
 
@@ -51,6 +62,8 @@ Add it with `systemctl --user edit sessiontop`:
     [Service]
     Environment=CLAUDE_CONFIG_DIR=/path/to/dir
 
+Then run `systemctl --user restart sessiontop`.
+
 ## What the service does
 
 Every 5 seconds it moves each session's live processes out of the terminal's
@@ -62,6 +75,9 @@ parent.
 
 ## Limits
 
+- Command arguments are shown as they are, including any passwords or tokens
+  in them. Check before sharing a screenshot.
+- Non-ASCII characters in session names show as `?` in System Monitor.
 - Sessions are read from `~/.claude/sessions/`, which is internal to Claude
   Code and can change between versions.
 - Codex shows as a single row in the terminal view and is not grouped.
