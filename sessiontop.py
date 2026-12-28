@@ -6,6 +6,8 @@ row in KDE System Monitor.
   sessiontop group [--only ID]  move sessions into per-session scopes, once
   sessiontop watch              same, repeated every 5 s (the service)
   sessiontop ungroup            move processes back to a terminal's scope
+  sessiontop service install    run `watch` as a systemd user service
+  sessiontop service remove     stop the service and ungroup
 
 CPU is per thread (100% = one thread). Commands that start and finish between
 two samples are not counted.
@@ -16,6 +18,7 @@ import json
 import os
 import re
 import select
+import shutil
 import subprocess
 import sys
 import termios
@@ -491,6 +494,52 @@ def top(once):
         termios.tcsetattr(0, termios.TCSADRAIN, saved)
 
 
+UNIT = os.path.join(os.path.expanduser(os.environ.get("XDG_CONFIG_HOME") or "~/.config"),
+                    "systemd", "user", "sessiontop.service")
+
+
+def systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args]).returncode == 0
+
+
+def service(action):
+    if action not in ("install", "remove"):
+        sys.exit(__doc__)
+    if not shutil.which("systemctl") or subprocess.run(
+            ["systemctl", "--user", "show-environment"], capture_output=True).returncode:
+        sys.exit("no systemd user session, so there is no service to manage")
+    if action == "remove":
+        if os.path.exists(UNIT):
+            systemctl("disable", "--now", "sessiontop.service")
+            os.remove(UNIT)
+            systemctl("daemon-reload")
+        ungroup()
+        return
+    path = os.path.abspath(shutil.which(sys.argv[0]) or sys.argv[0])
+    if "/.cache/" in path or "/uv/archive" in path:
+        sys.exit("this is a temporary copy (uvx or pipx run); install it first")
+    if not os.access(path, os.X_OK):
+        sys.exit(f"{path} is not executable; install it first")
+    command = path.replace("%", "%%")
+    os.makedirs(os.path.dirname(UNIT), exist_ok=True)
+    with open(UNIT, "w") as f:
+        f.write(f"""[Unit]
+Description=sessiontop: a System Monitor row for each Claude Code session
+
+[Service]
+ExecStart="{command}" watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+""")
+    if not (systemctl("daemon-reload") and systemctl("enable", "sessiontop.service")
+            and systemctl("restart", "sessiontop.service")):
+        sys.exit("could not start the service")
+    print(f"service running: {path} watch")
+
+
 def main():
     args = sys.argv[1:]
     mode = args[0] if args and not args[0].startswith("-") else "top"
@@ -502,6 +551,8 @@ def main():
         while True:
             group()
             time.sleep(5)
+    elif mode == "service":
+        service(args[1] if len(args) > 1 else "")
     elif mode == "ungroup":
         ungroup()
     else:

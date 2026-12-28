@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sessiontop"
+version = "0.1.0"
+description = "htop for coding-agent sessions: CPU, memory and commands per Claude Code session"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+classifiers = ["Environment :: Console", "Operating System :: POSIX :: Linux"]
+
+[project.urls]
+Repository = "https://github.com/gpserger/sessiontop"
+
+[project.scripts]
+sessiontop = "sessiontop:main"
+
+[tool.setuptools]
+py-modules = ["sessiontop"]

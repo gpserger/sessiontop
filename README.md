@@ -25,15 +25,25 @@ grouped.
 
 ## Install
 
-    ./install.sh             # the command, in ~/.local/bin
-    ./install.sh --service   # plus the System Monitor rows
-    ./uninstall.sh
+With [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/):
+
+    uv tool install git+https://github.com/gpserger/sessiontop
+    pipx install git+https://github.com/gpserger/sessiontop
+
+Then, for the System Monitor rows (optional):
+
+    sessiontop service install
+
+To uninstall, remove the service first, then the tool:
+
+    sessiontop service remove
+    uv tool uninstall sessiontop     # or: pipx uninstall sessiontop
 
 ## Use
 
     sessiontop           live view (arrows scroll, f full commands, q quit)
     sessiontop --once    one snapshot
-    sessiontop ungroup   reverse the grouping (stop the service first)
+    sessiontop ungroup   reverse the grouping (remove the service first)
 
 If you set `CLAUDE_CONFIG_DIR`, the service does not see your shell's exports.
 Add it with `systemctl --user edit sessiontop`:
